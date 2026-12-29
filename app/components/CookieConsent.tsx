@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 
 type ConsentChoice = {
   necessary: true;
@@ -40,26 +40,30 @@ function saveChoice(analytics: boolean) {
   applyConsent(analytics);
 }
 
+// True when the visitor has no valid saved choice, so the banner must be shown
+function needsChoice() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (!saved) return true;
+    return (JSON.parse(saved) as ConsentChoice).version !== CONSENT_VERSION;
+  } catch {
+    return true;
+  }
+}
+
+// The saved choice is only changed by this component, so there is nothing to listen for
+const subscribe = () => () => {};
+
 export function CookieConsent() {
-  const [open, setOpen] = useState(false);
+  // localStorage doesn't exist on the server, so the banner is left out of the server HTML
+  const choiceNeeded = useSyncExternalStore(subscribe, needsChoice, () => false);
+  // null until the visitor opens or closes the banner; after that it decides
+  const [openOverride, setOpen] = useState<boolean | null>(null);
+  const open = openOverride ?? choiceNeeded;
   const [showCustomize, setShowCustomize] = useState(false);
   const [analyticsToggle, setAnalyticsToggle] = useState(true);
 
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (!saved) {
-        setOpen(true);
-      } else {
-        const parsed = JSON.parse(saved) as ConsentChoice;
-        if (parsed.version !== CONSENT_VERSION) {
-          setOpen(true);
-        }
-      }
-    } catch {
-      setOpen(true);
-    }
-
     // Expose a global function so the footer link can re-open the banner
     window.openCookieSettings = () => {
       setShowCustomize(true);
